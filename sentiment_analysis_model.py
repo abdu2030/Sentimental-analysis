@@ -504,6 +504,9 @@ class SentimentModule:
         stack_n_jobs = config.get("model.stacking.n_jobs", -1)
         stack_passthrough = config.get("model.stacking.passthrough", True)
 
+        calibration_method = config.get("model.calibration.method", "sigmoid")
+        calibration_cv = config.get("model.calibration.cv", 3)
+
         base_models = [
             ("logistic", LogisticRegression(
                 max_iter=lr_max_iter, C=lr_c, class_weight=lr_class_weight
@@ -513,13 +516,14 @@ class SentimentModule:
 
         # Wrap LinearSVC in CalibratedClassifierCV for predict_proba support
         base_svm = LinearSVC(C=svc_c, max_iter=svc_max_iter, class_weight=svc_class_weight)
-        calibrated_svm = CalibratedClassifierCV(base_svm, cv=3)
+        calibrated_svm = CalibratedClassifierCV(base_svm, method=calibration_method, cv=calibration_cv)
 
         self.model = StackingClassifier(
             estimators=base_models,
             final_estimator=calibrated_svm,
             passthrough=stack_passthrough, cv=stack_cv, n_jobs=stack_n_jobs
         )
+
 
         print("    Base models  : Logistic Regression (balanced) + Naive Bayes")
         print("    Meta-learner : CalibratedSVM (LinearSVC + CalibratedClassifierCV)")
