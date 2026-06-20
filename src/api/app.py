@@ -1,0 +1,165 @@
+"""
+FastAPI application for the Sentiment Analysis system.
+
+Endpoints:
+  GET  /health              - Health check with model status
+  POST /predict             - Classify a single text
+  POST /predict/batch       - Classify a batch of texts
+  POST /explain             - Explain a single prediction
+"""
+import time
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from src.api.schemas import (
+    PredictRequest, PredictResponse,
+    BatchPredictRequest, BatchPredictResponse,
+    HealthResponse, ExplainRequest, ExplainResponse, Attribution
+)
+from src.utils.logger import get_logger
+
+logger = get_logger("API")
+
+VERSION = "2.0.0"
+
+# ── Lifespan: warm up the model before accepting traffic ─────────────────────
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("API starting up - warming up model...")
+    try:
+        from src.api.model_loader import get_model
+        get_model()
+        logger.info("Model warm-up complete.")
+    except Exception as e:
+        logger.warning(f"Model warm-up failed (cold start will occur): {e}")
+    yield
+    logger.info("API shutting down.")
+
+# ── App factory ───────────────────────────────────────────────────────────────
+app = FastAPI(
+    title="Sentiment Analysis API",
+    description=(
+        "Production-grade 3-class (Positive / Neutral / Negative) sentiment analysis API. "
+        "Built with a stacking classifier (LR + NB → CalibratedSVM), emoji embeddings, "
+        "negation handling, slang normalisation, and a VADER-based emoji fallback scorer."
+    ),
+    version=VERSION,
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+def _prediction_to_response(raw: dict) -> PredictResponse:
+    """Convert raw predict() dict to a validated PredictResponse."""
+    return PredictResponse(
+        text=raw.get("text", ""),
+        cleaned_text=raw.get("cleaned_text", ""),
+        sentiment=raw.get("sentiment", "Unknown"),
+        score=float(raw.get("score", 0.0)),
+        confidence=raw.get("confidence", "Low"),
+        probabilities={k: float(v) for k, v in raw.get("probabilities", {}).items()},
+        mode=raw.get("mode", "ml_only"),
+        sarcasm_detected=bool(raw.get("sarcasm_detected", False)),
+        sarcasm_probability=float(raw.get("sarcasm_probability", 0.0)),
+        emoji_tags=raw.get("emoji_tags") or [],
+    )
+
+# ── Routes ────────────────────────────────────────────────────────────────────
+@app.get("/health", response_model=HealthResponse, tags=["Monitoring"])
+def health():
+    """Return API health and model load status."""
+    from src.api.model_loader import get_model
+    try:
+        module = get_model()
+        loaded = module is not None
+    except Exception:
+        loaded = False
+    return HealthResponse(status="ok", model_loaded=loaded, version=VERSION)
+
+
+@app.post("/predict", response_model=PredictResponse, tags=["Inference"])
+def predict(request: PredictRequest):
+    """
+    Classify a single piece of text.
+
+    Returns the predicted sentiment class, confidence band, per-class probabilities,
+    sarcasm detection flag, and any emoji tags detected.
+    """
+    from src.api.model_loader import get_model
+    module = get_model()
+    if module is None or module.model is None:
+        raise HTTPException(status_code=503, detail="Model not loaded.")
+
+    try:
+        raw = module.predict(request.text)
+    except Exception as e:
+        logger.error(f"Prediction error: {e}")
+        raise HTTPException(status_code=500, detail=f"Prediction failed: {e}")
+
+    if raw is None:
+        raise HTTPException(status_code=503, detail="Model not trained. Run the pipeline first.")
+
+    return _prediction_to_response(raw)
+
+
+@app.post("/predict/batch", response_model=BatchPredictResponse, tags=["Inference"])
+def predict_batch(request: BatchPredictRequest):
+    """
+    Classify a batch of texts (up to 100).
+
+    Returns predictions for each text along with total latency in milliseconds.
+    """
+    from src.api.model_loader import get_model
+    module = get_model()
+    if module is None or module.model is None:
+        raise HTTPException(status_code=503, detail="Model not loaded.")
+
+    t0 = time.perf_counter()
+    results = []
+    for text in request.texts:
+        try:
+            raw = module.predict(text)
+            if raw is not None:
+                results.append(_prediction_to_response(raw))
+        except Exception as e:
+            logger.warning(f"Skipping text due to error: {e}")
+
+    latency_ms = (time.perf_counter() - t0) * 1000
+    return BatchPredictResponse(results=results, count=len(results), latency_ms=round(latency_ms, 2))
+
+
+@app.post("/explain", response_model=ExplainResponse, tags=["Explainability"])
+def explain(request: ExplainRequest):
+    """
+    Explain a prediction via perturbation-based word attributions.
+
+    Returns the predicted label and a ranked list of words with their
+    contribution scores (positive = supports the predicted class).
+    """
+    from src.api.model_loader import get_model
+    from src.evaluation.explain import PerturbationExplainer
+
+    module = get_model()
+    if module is None or module.model is None:
+        raise HTTPException(status_code=503, detail="Model not loaded.")
+
+    try:
+        explainer = PerturbationExplainer(module)
+        raw = explainer.explain(request.text)
+    except Exception as e:
+        logger.error(f"Explanation error: {e}")
+        raise HTTPException(status_code=500, detail=f"Explanation failed: {e}")
+
+    return ExplainResponse(
+        text=raw["text"],
+        cleaned_text=raw["cleaned_text"],
+        predicted_sentiment=raw["predicted_sentiment"],
+        confidence=float(raw["confidence"]),
+        attributions=[Attribution(word=w, score=s) for w, s in raw["attributions"]],
+    )
