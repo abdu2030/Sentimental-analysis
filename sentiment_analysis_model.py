@@ -103,6 +103,7 @@ class SentimentModule:
         self.use_emoji_embeddings = config.get("data.use_emoji_embeddings", True)
         self.slang_normalization = config.get("preprocessing.slang_normalization", False)
         self.slang_map_path      = config.get("paths.slang_map_path")
+        self.parse_hashtags      = config.get("preprocessing.parse_hashtags", False)
 
         self.logger = get_logger("SentimentModule")
 
@@ -145,6 +146,11 @@ class SentimentModule:
             from src.preprocessing.slang import SlangNormalizer
             self.slang_normalizer = SlangNormalizer(slang_map_path=self.slang_map_path)
 
+        # Initialize Hashtag Parser if enabled
+        if self.parse_hashtags:
+            from src.feature_engineering.hashtag import HashtagParser
+            self.hashtag_parser = HashtagParser()
+
         self.logger.info("SentimentModule v2.0 ready (3-class: Positive / Neutral / Negative).")
         self.logger.info(f"Sentiment140 path : {self.sentiment140_path}")
         self.logger.info(f"Emoji map loaded  : {len(self.emoji_sentiment_map)} emojis scored")
@@ -153,6 +159,7 @@ class SentimentModule:
         self.logger.info(f"Negation Handling : {self.negation_handling}")
         self.logger.info(f"Emoji Embeddings  : {self.use_emoji_embeddings}")
         self.logger.info(f"Slang Normalization: {self.slang_normalization}")
+        self.logger.info(f"Parse Hashtags    : {self.parse_hashtags}")
 
     # == EMOJI SENTIMENT MAP ==================================================─
 
@@ -386,12 +393,17 @@ class SentimentModule:
         return [self.lemmatizer.lemmatize(w) for w in words]
 
     def clean_text(self, text):
-        """Emoji-aware 8-step cleaning pipeline with sentiment tag injection and optional negation handling."""
+        """Emoji-aware 8-step cleaning pipeline with sentiment tag injection, optional hashtag parsing, slang normalization, and negation handling."""
         # Pre-step: emoji tag injection
         sentiment_tags = self._step_emoji_tag_injection(text)
 
         # Steps 1-6: text transformations
         text = self._step_demojize(text)
+        
+        # Optional Hashtag Parsing (runs before lowercasing to preserve camelCase info)
+        if hasattr(self, "parse_hashtags") and self.parse_hashtags:
+            text = self.hashtag_parser.parse_and_replace(text)
+
         text = self._step_lowercase(text)
         
         # Optional Slang Normalization (runs before negation handling to expand acronyms first)

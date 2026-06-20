@@ -27,6 +27,7 @@ preprocessing:
   remove_urls: true
   remove_mentions: true
   remove_hashtags: true
+  parse_hashtags: true
   remove_punctuation: true
   remove_stopwords: true
   lemmatize: true
