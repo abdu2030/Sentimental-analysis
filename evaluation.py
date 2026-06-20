@@ -1,5 +1,5 @@
 """
-evaluation.py — Enhanced evaluation module for a 3-class sentiment classifier.
+evaluation.py - Enhanced evaluation module for a 3-class sentiment classifier.
 
 Provides cross-validation, per-class ROC-AUC, calibration plotting,
 inference-latency benchmarking, and a unified full-report entry point.
@@ -74,7 +74,7 @@ class Evaluator:
         try:
             proba = self.model.predict_proba(self.X_test_tfidf)
         except AttributeError:
-            # LinearSVC path — apply numerically-stable softmax
+            # LinearSVC path - apply numerically-stable softmax
             decision = self.model.decision_function(self.X_test_tfidf)
             decision_shifted = decision - decision.max(axis=1, keepdims=True)
             exp_scores = np.exp(decision_shifted)
@@ -238,7 +238,7 @@ class Evaluator:
         print(f"  Std        : {std_ms:.4f} ms")
         print(f"  Min        : {min_ms:.4f} ms")
         print(f"  Max        : {max_ms:.4f} ms")
-        print(f"  Target     : < 10 ms  →  {'✓ PASS' if meets_target else '✗ FAIL'}")
+        print(f"  Target     : < 10 ms  ->  {'✓ PASS' if meets_target else '✗ FAIL'}")
 
         return {
             "mean_ms": mean_ms,
@@ -257,9 +257,9 @@ class Evaluator:
             File path for the calibration plot (default ``'plot_calibration.png'``).
         """
         banner = "FULL EVALUATION REPORT"
-        print("\n" + "╔" + "═" * 60 + "╗")
-        print(f"║{banner:^60s}║")
-        print("╚" + "═" * 60 + "╝")
+        print("\n" + "+" + "=" * 60 + "+")
+        print(f"|{banner:^60s}|")
+        print("+" + "=" * 60 + "+")
 
         cv_scores = self.cross_validate()
         roc_results = self.roc_auc_per_class()

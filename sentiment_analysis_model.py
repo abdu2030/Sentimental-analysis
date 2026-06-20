@@ -1,5 +1,5 @@
 """
-Sentiment Analysis Module — v2.0
+Sentiment Analysis Module - v2.0
 
 Upgraded from binary (Positive/Negative) to 3-class (Positive/Neutral/Negative)
 with sarcasm detection, expanded emoji coverage, optional transformer features,
@@ -18,12 +18,12 @@ Training data (7 sources):
 
 Pipeline:
     Emoji-Aware Preprocessing (8 steps + tag injection)
-    → TF-IDF (unigrams + bigrams)  [+ optional 384-dim transformer embeddings]
-    → Stacking Classifier: LR + NB → CalibratedSVM (passthrough=True)
-    → SMOTE for class balancing (optional)
+    -> TF-IDF (unigrams + bigrams)  [+ optional 384-dim transformer embeddings]
+    -> Stacking Classifier: LR + NB -> CalibratedSVM (passthrough=True)
+    -> SMOTE for class balancing (optional)
 
 Prediction (Hybrid):
-    Sarcasm check → if sarcastic, emoji weight = 0
+    Sarcasm check -> if sarcastic, emoji weight = 0
     ML model score (65%) + Emoji CSV/fallback score (35%)
     Falls back to ML-only when no emojis are present in input.
 """
@@ -62,7 +62,7 @@ warnings.filterwarnings('ignore')
 nltk.download('stopwords', quiet=True)
 nltk.download('wordnet', quiet=True)
 
-# ── LABEL CONSTANTS ───────────────────────────────────────────────────────────
+# == LABEL CONSTANTS ==========================================================─
 LABEL_NEGATIVE = 0
 LABEL_NEUTRAL  = 1
 LABEL_POSITIVE = 2
@@ -71,7 +71,7 @@ LABEL_NAMES    = ["Negative", "Neutral", "Positive"]
 
 class SentimentModule:
     """
-    Sentiment Analysis Module — v2.0  (3-class: Positive / Neutral / Negative)
+    Sentiment Analysis Module - v2.0  (3-class: Positive / Neutral / Negative)
 
     Upgrades over v1.0:
         - 3-class classification (Negative=0, Neutral=1, Positive=2)
@@ -116,7 +116,7 @@ class SentimentModule:
         self.stop_words = set(stopwords.words('english'))
         self.lemmatizer = WordNetLemmatizer()
 
-        # Load emoji sentiment map — stores numeric scores (float, -1 to +1)
+        # Load emoji sentiment map - stores numeric scores (float, -1 to +1)
         self.emoji_sentiment_map = self._load_emoji_sentiment_map(emoji_csv_path)
 
         # Sarcasm detector (lazy init)
@@ -134,7 +134,7 @@ class SentimentModule:
         self.logger.info(f"SMOTE enabled     : {self.use_smote}")
         self.logger.info(f"Transformers      : {self.use_transformer}")
 
-    # ── EMOJI SENTIMENT MAP ───────────────────────────────────────────────────
+    # == EMOJI SENTIMENT MAP ==================================================─
 
     def _load_emoji_sentiment_map(self, csv_path):
         """
@@ -159,57 +159,57 @@ class SentimentModule:
         except FileNotFoundError:
             self.logger.warning(f"Emoji CSV not found at '{csv_path}'. Skipping.")
         except Exception as e:
-            self.logger.warning(f"Could not load emoji CSV — {e}. Skipping.")
+            self.logger.warning(f"Could not load emoji CSV - {e}. Skipping.")
         return emoji_map
 
 
-    # ── SARCASM DETECTOR ──────────────────────────────────────────────────────
+    # == SARCASM DETECTOR ======================================================
 
     def _init_sarcasm_detector(self):
         """Initialize and train the sarcasm detector module."""
-        print("\n── Initializing Sarcasm Detector ──")
+        print("\n== Initializing Sarcasm Detector ==")
         try:
             from sarcasm_detector import SarcasmDetector
             self.sarcasm_detector = SarcasmDetector()
             self.sarcasm_detector.train()
         except Exception as e:
-            print(f"  Warning: Sarcasm detector failed to initialize — {e}")
+            print(f"  Warning: Sarcasm detector failed to initialize - {e}")
             self.sarcasm_detector = None
 
-    # ── EMOJI FALLBACK ────────────────────────────────────────────────────────
+    # == EMOJI FALLBACK ========================================================
 
     def _init_emoji_fallback(self):
         """Initialize the VADER-based emoji fallback scorer."""
-        print("\n── Initializing Emoji Fallback Scorer ──")
+        print("\n== Initializing Emoji Fallback Scorer ==")
         try:
             from emoji_fallback import EmojiFallbackScorer
             self.emoji_fallback = EmojiFallbackScorer()
             print(f"  Emoji fallback ready (VADER-based, covers full Unicode set)")
         except Exception as e:
-            print(f"  Warning: Emoji fallback failed to initialize — {e}")
+            print(f"  Warning: Emoji fallback failed to initialize - {e}")
             self.emoji_fallback = None
 
-    # ── TRANSFORMER FEATURES ─────────────────────────────────────────────────
+    # == TRANSFORMER FEATURES ================================================─
 
     def _init_transformer(self):
         """Initialize the sentence-transformer feature extractor."""
         if not self.use_transformer:
             return
-        print("\n── Initializing Transformer Feature Extractor ──")
+        print("\n== Initializing Transformer Feature Extractor ==")
         try:
             from transformer_features import TransformerFeatureExtractor
             self.transformer_extractor = TransformerFeatureExtractor()
             print(f"  Transformer model: all-MiniLM-L6-v2 (384-dim)")
         except Exception as e:
-            print(f"  Warning: Transformer features unavailable — {e}")
+            print(f"  Warning: Transformer features unavailable - {e}")
             self.transformer_extractor = None
             self.use_transformer = False
 
-    # ── DATA LOADING ──────────────────────────────────────────────────────────
+    # == DATA LOADING ==========================================================
 
     def combine_datasets(self, sample_size=50000):
         """Load and combine all training datasets using the unified DataLoader."""
-        print("\n── Loading Training Data ──")
+        print("\n== Loading Training Data ==")
         try:
             from data_loader import DataLoader
             loader = DataLoader(
@@ -237,12 +237,12 @@ class SentimentModule:
 
     def _load_sentiment140_legacy(self, sample_size=50000):
         """Load and sample Sentiment140 from local CSV (legacy, 3-class labels)."""
-        print(f"\n[1/?] Loading Sentiment140 — sampling {sample_size} tweets...")
+        print(f"\n[1/?] Loading Sentiment140 - sampling {sample_size} tweets...")
         s140 = pd.read_csv(
             self.sentiment140_path, encoding='latin-1', header=None,
             names=["sentiment", "id", "date", "flag", "user", "text"]
         )
-        # Map to 3-class: 0→Negative(0), 4→Positive(2)
+        # Map to 3-class: 0->Negative(0), 4->Positive(2)
         s140["sentiment"] = s140["sentiment"].map({0: LABEL_NEGATIVE, 4: LABEL_POSITIVE})
         s140 = s140[["text", "sentiment"]].dropna()
         half = sample_size // 2
@@ -262,7 +262,7 @@ class SentimentModule:
         dataset = load_dataset("cardiffnlp/tweet_eval", "sentiment")
         frames = [dataset[s].to_pandas() for s in ["train", "validation", "test"]]
         df = pd.concat(frames, ignore_index=True)
-        # Keep neutrals! Map: 0→Neg, 1→Neutral, 2→Positive
+        # Keep neutrals! Map: 0->Neg, 1->Neutral, 2->Positive
         df["sentiment"] = df["label"].map(
             {0: LABEL_NEGATIVE, 1: LABEL_NEUTRAL, 2: LABEL_POSITIVE}
         )
@@ -299,7 +299,7 @@ class SentimentModule:
         print(f"Neutral  (1)    : {neu}  ({neu/total*100:.1f}%)")
         print(f"Negative (0)    : {neg}  ({neg/total*100:.1f}%)")
 
-    # ── PREPROCESSING ─────────────────────────────────────────────────────────
+    # == PREPROCESSING ========================================================─
     # Each step is a named function so individual steps can be swapped/disabled.
 
     def _step_emoji_tag_injection(self, text):
@@ -323,7 +323,7 @@ class SentimentModule:
 
     def _step_demojize(self, text):
         """Step 1: Convert emojis to descriptive text."""
-        return emoji.demojize(str(text), delimiters=(" ", " "))
+        return emoji.demojize(str(text), delimiters=(" ", " ")).replace("_", " ").replace("-", " ")
 
     def _step_lowercase(self, text):
         """Step 2: Lowercase."""
@@ -379,7 +379,7 @@ class SentimentModule:
     def preprocess(self):
         """Apply clean_text to the full dataset and split into train/test."""
         print("\nPreprocessing text (8-step emoji-aware pipeline)...")
-        print("\nBefore → After (first 3 rows):")
+        print("\nBefore -> After (first 3 rows):")
         for i in range(min(3, len(self.df))):
             before = self.df["text"].iloc[i]
             after  = self.clean_text(before)
@@ -395,7 +395,7 @@ class SentimentModule:
         print(f"Train samples : {len(self.X_train)}")
         print(f"Test  samples : {len(self.X_test)}")
 
-    # ── FEATURE EXTRACTION ────────────────────────────────────────────────────
+    # == FEATURE EXTRACTION ====================================================
 
     def vectorize(self):
         """Convert cleaned text to TF-IDF features, optionally with transformer embeddings."""
@@ -452,13 +452,13 @@ class SentimentModule:
             self.X_train_tfidf[self.X_train_tfidf < 0] = 0
 
             after_dist = pd.Series(self.y_train).value_counts().to_dict()
-            print(f"  Before SMOTE : {before_shape[0]} samples — {before_dist}")
-            print(f"  After SMOTE  : {self.X_train_tfidf.shape[0]} samples — {after_dist}")
+            print(f"  Before SMOTE : {before_shape[0]} samples - {before_dist}")
+            print(f"  After SMOTE  : {self.X_train_tfidf.shape[0]} samples - {after_dist}")
         except ImportError:
             print("  Warning: imbalanced-learn not installed. Skipping SMOTE.")
             print("  Run: pip install imbalanced-learn")
 
-    # ── MODEL ─────────────────────────────────────────────────────────────────
+    # == MODEL ================================================================─
 
     def build_model(self):
         """Build Stacking Classifier with class_weight='balanced' and CalibratedSVM."""
@@ -502,21 +502,13 @@ class SentimentModule:
         print("    Passthrough  : True  |  CV folds: 5")
 
     def train(self):
-        """Fit the stacking classifier on training data with sample weights for NB."""
+        """Fit the stacking classifier on training data."""
         print("\nTraining model (this may take a few minutes)...")
-        # Compute sample weights for NB (class_weight='balanced' equivalent)
-        from sklearn.utils.class_weight import compute_sample_weight
-        sample_weights = compute_sample_weight('balanced', self.y_train)
-
-        # Pass sample_weight to NB through the stacking classifier
-        # The StackingClassifier passes fit_params to base estimators with prefix
-        self.model.fit(
-            self.X_train_tfidf, self.y_train,
-            naive_bayes__sample_weight=sample_weights
-        )
+        self.model.fit(self.X_train_tfidf, self.y_train)
         print("Training complete.")
 
-    # ── EVALUATION ────────────────────────────────────────────────────────────
+
+    # == EVALUATION ============================================================
 
     def evaluate(self):
         """Predict on test set and print accuracy + classification report."""
@@ -549,7 +541,7 @@ class SentimentModule:
 
     def evaluate_enhanced(self):
         """Run enhanced evaluation: cross-validation, ROC-AUC, calibration, latency."""
-        print("\n── Enhanced Evaluation ──")
+        print("\n== Enhanced Evaluation ==")
         try:
             from evaluation import Evaluator
             evaluator = Evaluator(
@@ -565,7 +557,7 @@ class SentimentModule:
         except Exception as e:
             print(f"  Enhanced evaluation failed: {e}")
 
-    # ── HYBRID PREDICTION ─────────────────────────────────────────────────────
+    # == HYBRID PREDICTION ====================================================─
 
     def _compute_emoji_score(self, text):
         """
@@ -613,7 +605,7 @@ class SentimentModule:
             print("Model not trained. Call run() first.")
             return None
 
-        # ── Sarcasm detection ──
+        # == Sarcasm detection ==
         sarcasm_detected = False
         sarcasm_prob = 0.0
         if self.sarcasm_detector is not None and self.sarcasm_detector.is_trained:
@@ -621,7 +613,7 @@ class SentimentModule:
             sarcasm_detected = sarcasm_result["sarcasm_detected"]
             sarcasm_prob = sarcasm_result["sarcasm_probability"]
 
-        # ── ML scoring ──
+        # == ML scoring ==
         cleaned    = self.clean_text(text)
         vectorized = self.vectorizer.transform([cleaned])
 
@@ -635,14 +627,14 @@ class SentimentModule:
         # Get class probabilities from calibrated model
         ml_probs = self.model.predict_proba(vectorized)[0]  # [neg, neutral, pos]
 
-        # ── Emoji scoring ──
+        # == Emoji scoring ==
         emoji_score = self._compute_emoji_score(text)
         emoji_tags  = self._get_emoji_tags(text)
 
-        # ── Hybrid blending ──
+        # == Hybrid blending ==
         if emoji_score is not None and not sarcasm_detected:
             # Map emoji score (-1, +1) to 3-class probability
-            # score > 0.3 → positive, score < -0.1 → negative, between → neutral
+            # score > 0.3 -> positive, score < -0.1 -> negative, between -> neutral
             if emoji_score > 0.3:
                 emoji_probs = np.array([0.05, 0.15, 0.80])
             elif emoji_score < -0.1:
@@ -682,19 +674,24 @@ class SentimentModule:
         }
 
         # Print result
-        emoji_label = {"Positive": "😊", "Neutral": "😐", "Negative": "😞"}
-        print(f"\n  Input       : {text}")
+        safe_text = "".join(c if ord(c) < 128 else f"\\u{ord(c):04x}" for c in text)
+        print(f"\n  Input       : {safe_text}")
         print(f"  Cleaned     : {cleaned[:80]}")
         print(f"  Sarcasm     : {'Yes' if sarcasm_detected else 'No'} (prob: {sarcasm_prob:.3f})")
         print(f"  Mode        : {mode}")
         print(f"  Probabilities: Pos={final_probs[2]:.3f}  Neu={final_probs[1]:.3f}  Neg={final_probs[0]:.3f}")
-        print(f"  Result      : {label} {emoji_label.get(label, '')}")
+        print(f"  Result      : {label}")
         if emoji_tags:
-            print(f"  Emoji tags  : {emoji_tags}")
+            safe_tags = []
+            for t in emoji_tags:
+                safe_char = "".join(c if ord(c) < 128 else f"\\u{ord(c):04x}" for c in t["emoji"])
+                safe_tags.append({"emoji": safe_char, "score": t["score"], "source": t["source"]})
+            print(f"  Emoji tags  : {safe_tags}")
+
 
         return result
 
-    # ── VISUALIZATIONS ────────────────────────────────────────────────────────
+    # == VISUALIZATIONS ========================================================
 
     def plot_word_clouds(self):
         """Plot word clouds for Positive, Neutral, and Negative training classes."""
@@ -726,7 +723,7 @@ class SentimentModule:
         ax3.imshow(neg_wc, interpolation='bilinear'); ax3.axis('off')
         ax3.set_title('Negative Sentiment', fontsize=14, fontweight='bold', color='red', pad=12)
 
-        plt.suptitle('Word Clouds — Training Data per Sentiment Class (3-class)', fontsize=12)
+        plt.suptitle('Word Clouds - Training Data per Sentiment Class (3-class)', fontsize=12)
         plt.tight_layout()
         plt.savefig('plot_word_clouds.png', dpi=150)
         plt.show()
@@ -741,7 +738,7 @@ class SentimentModule:
         disp = ConfusionMatrixDisplay(cm, display_labels=LABEL_NAMES)
         fig, ax = plt.subplots(figsize=(8, 7))
         disp.plot(ax=ax, colorbar=False, cmap="Blues")
-        ax.set_title("Confusion Matrix (3-class)\nStacking Classifier — LR + NB → CalibratedSVM")
+        ax.set_title("Confusion Matrix (3-class)\nStacking Classifier - LR + NB -> CalibratedSVM")
         plt.tight_layout()
         plt.savefig("plot_confusion_matrix.png", dpi=150)
         plt.show()
@@ -801,13 +798,13 @@ class SentimentModule:
                 ax.set_title(f'Top {n} {name} Features')
                 ax.set_xlabel('Weight')
 
-        plt.suptitle('What the Model Learned — Top Features per Class', fontsize=13, fontweight='bold')
+        plt.suptitle('What the Model Learned - Top Features per Class', fontsize=13, fontweight='bold')
         plt.tight_layout()
         plt.savefig('plot_top_features.png', dpi=150)
         plt.show()
         print('Saved: plot_top_features.png')
 
-    # ── SERIALIZATION ─────────────────────────────────────────────────────────
+    # == SERIALIZATION ========================================================─
 
     def serialize_pipeline(self, path="model_pipeline.joblib"):
         """Serialize the full pipeline (model + vectorizer + modules) for API use."""
@@ -826,12 +823,12 @@ class SentimentModule:
         joblib.dump(bundle, path)
         print(f"  Saved: {path}")
 
-    # ── FULL PIPELINE ─────────────────────────────────────────────────────────
+    # == FULL PIPELINE ========================================================─
 
     def run(self, sentiment140_sample_size=50000):
         """Run the complete pipeline from data loading to evaluation and plots."""
         print("=" * 60)
-        print("  SENTIMENT ANALYSIS v2.0 — FULL PIPELINE (3-class)")
+        print("  SENTIMENT ANALYSIS v2.0 - FULL PIPELINE (3-class)")
         print("=" * 60)
 
         # Initialize auxiliary modules
@@ -875,7 +872,7 @@ if __name__ == "__main__":
     )
     module.run()
 
-    print("\n── Interactive Prediction (type 'quit' to exit) ──")
+    print("\n== Interactive Prediction (type 'quit' to exit) ==")
     while True:
         text = input("\nEnter a sentence: ").strip()
         if text.lower() in ("quit", "exit", "q"):
