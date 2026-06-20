@@ -94,7 +94,7 @@ class PredictionAnalyticsStore:
         """
         import time as _time
         now_ts = _time.time()
-        now_iso = datetime.datetime.utcfromtimestamp(now_ts).isoformat() + "Z"
+        now_iso = datetime.datetime.fromtimestamp(now_ts, tz=datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
         probs = result.get("probabilities", {})
         text = result.get("text", "")
 

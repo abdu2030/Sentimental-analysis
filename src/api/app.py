@@ -275,3 +275,50 @@ def analytics_summary(
         "latency_percentiles_ms": store.latency_percentiles(since_epoch, domain),
         "sarcasm_rate": store.sarcasm_rate(since_epoch),
     }
+
+
+@app.get("/monitoring/performance", tags=["Monitoring"])
+def monitoring_performance(hours: float = 24.0):
+    """
+    Return rolling classification performance metrics.
+
+    When ground-truth labels have been submitted via POST /monitoring/label,
+    returns per-class precision, recall, F1, and accuracy.
+    Always returns population statistics (distribution, latency, confidence).
+
+    Query params:
+      - hours: Look-back window in hours (default 24). Use 0 for all time.
+    """
+    from src.monitoring.analytics import get_analytics_store
+    from src.monitoring.performance import get_performance_monitor
+    store   = get_analytics_store()
+    monitor = get_performance_monitor(store)
+    return monitor.summary(window_hours=hours)
+
+
+@app.post("/monitoring/label", tags=["Monitoring"])
+def monitoring_label(
+    text_hash: str,
+    predicted: str,
+    ground_truth: str,
+):
+    """
+    Submit a ground-truth label for a previously logged prediction.
+
+    Args:
+      text_hash:    SHA256 hex digest of the original input text.
+      predicted:    The model's predicted class (as returned by /predict).
+      ground_truth: The correct sentiment class (Positive / Neutral / Negative).
+
+    Returns whether the label was newly inserted or already existed.
+    """
+    from src.monitoring.performance import get_label_store
+    store = get_label_store()
+    inserted = store.submit(text_hash, predicted, ground_truth)
+    return {
+        "text_hash":    text_hash,
+        "predicted":    predicted,
+        "ground_truth": ground_truth,
+        "inserted":     inserted,
+        "total_labels": store.count(),
+    }
