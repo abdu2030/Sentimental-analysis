@@ -43,6 +43,8 @@ import joblib
 
 from nltk.corpus import stopwords
 from nltk.stem import WordNetLemmatizer
+from src.utils.logger import get_logger
+
 
 from sklearn.svm import LinearSVC
 from sklearn.linear_model import LogisticRegression
@@ -98,6 +100,7 @@ class SentimentModule:
         self.use_smote         = use_smote if use_smote is not None else config.get("data.use_smote", True)
         self.use_transformer   = use_transformer if use_transformer is not None else config.get("data.use_transformer", False)
 
+        self.logger = get_logger("SentimentModule")
 
         self.df                = None
         self.X_train           = None
@@ -125,11 +128,11 @@ class SentimentModule:
         # Transformer feature extractor (lazy init)
         self.transformer_extractor = None
 
-        print("SentimentModule v2.0 ready (3-class: Positive / Neutral / Negative).")
-        print(f"Sentiment140 path : {self.sentiment140_path}")
-        print(f"Emoji map loaded  : {len(self.emoji_sentiment_map)} emojis scored")
-        print(f"SMOTE enabled     : {self.use_smote}")
-        print(f"Transformers      : {self.use_transformer}")
+        self.logger.info("SentimentModule v2.0 ready (3-class: Positive / Neutral / Negative).")
+        self.logger.info(f"Sentiment140 path : {self.sentiment140_path}")
+        self.logger.info(f"Emoji map loaded  : {len(self.emoji_sentiment_map)} emojis scored")
+        self.logger.info(f"SMOTE enabled     : {self.use_smote}")
+        self.logger.info(f"Transformers      : {self.use_transformer}")
 
     # ── EMOJI SENTIMENT MAP ───────────────────────────────────────────────────
 
@@ -154,10 +157,11 @@ class SentimentModule:
             for _, row in df.iterrows():
                 emoji_map[str(row["Emoji"]).strip()] = float(row["score"])
         except FileNotFoundError:
-            print(f"  Warning: Emoji CSV not found at '{csv_path}'. Skipping.")
+            self.logger.warning(f"Emoji CSV not found at '{csv_path}'. Skipping.")
         except Exception as e:
-            print(f"  Warning: Could not load emoji CSV — {e}. Skipping.")
+            self.logger.warning(f"Could not load emoji CSV — {e}. Skipping.")
         return emoji_map
+
 
     # ── SARCASM DETECTOR ──────────────────────────────────────────────────────
 
