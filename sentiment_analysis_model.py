@@ -99,6 +99,7 @@ class SentimentModule:
         self.emoji_tweets_path = emoji_tweets_path or config.get("paths.emoji_tweets_path")
         self.use_smote         = use_smote if use_smote is not None else config.get("data.use_smote", True)
         self.use_transformer   = use_transformer if use_transformer is not None else config.get("data.use_transformer", False)
+        self.negation_handling = config.get("preprocessing.negation_handling", False)
 
         self.logger = get_logger("SentimentModule")
 
@@ -128,11 +129,17 @@ class SentimentModule:
         # Transformer feature extractor (lazy init)
         self.transformer_extractor = None
 
+        # Initialize Negation Handler if enabled
+        if self.negation_handling:
+            from src.preprocessing.negation import NegationHandler
+            self.negation_handler = NegationHandler(prefix="not_")
+
         self.logger.info("SentimentModule v2.0 ready (3-class: Positive / Neutral / Negative).")
         self.logger.info(f"Sentiment140 path : {self.sentiment140_path}")
         self.logger.info(f"Emoji map loaded  : {len(self.emoji_sentiment_map)} emojis scored")
         self.logger.info(f"SMOTE enabled     : {self.use_smote}")
         self.logger.info(f"Transformers      : {self.use_transformer}")
+        self.logger.info(f"Negation Handling : {self.negation_handling}")
 
     # == EMOJI SENTIMENT MAP ==================================================─
 
@@ -342,8 +349,9 @@ class SentimentModule:
         return re.sub(r'#\w+', '', text)
 
     def _step_remove_punctuation_digits(self, text):
-        """Step 6: Remove punctuation and digits."""
-        text = text.translate(str.maketrans('', '', string.punctuation))
+        """Step 6: Remove punctuation and digits, preserving underscores."""
+        punctuation_to_remove = string.punctuation.replace('_', '')
+        text = text.translate(str.maketrans('', '', punctuation_to_remove))
         return re.sub(r'\d+', '', text)
 
     def _step_remove_stopwords(self, words):
@@ -355,13 +363,18 @@ class SentimentModule:
         return [self.lemmatizer.lemmatize(w) for w in words]
 
     def clean_text(self, text):
-        """Emoji-aware 8-step cleaning pipeline with sentiment tag injection."""
+        """Emoji-aware 8-step cleaning pipeline with sentiment tag injection and optional negation handling."""
         # Pre-step: emoji tag injection
         sentiment_tags = self._step_emoji_tag_injection(text)
 
         # Steps 1-6: text transformations
         text = self._step_demojize(text)
         text = self._step_lowercase(text)
+        
+        # Optional Negation Handling (runs before punctuation removal to use clause boundaries)
+        if hasattr(self, "negation_handling") and self.negation_handling:
+            text = self.negation_handler.handle_negation(text)
+
         text = self._step_remove_urls(text)
         text = self._step_remove_mentions(text)
         text = self._step_remove_hashtags(text)

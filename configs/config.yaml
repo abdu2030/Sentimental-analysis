@@ -28,7 +28,7 @@ preprocessing:
   remove_punctuation: true
   remove_stopwords: true
   lemmatize: true
-  negation_handling: false  # Will be enabled in Phase 3
+  negation_handling: true  # Enabled in Phase 3
   slang_normalization: false  # Will be enabled in Phase 3
 
 model:
