@@ -60,3 +60,4 @@ prediction:
   confidence:
     high_threshold: 0.75
     medium_threshold: 0.50
+    reject_threshold: 0.40

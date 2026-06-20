@@ -682,13 +682,35 @@ class SentimentModule:
 
         # Determine class
         result_idx = int(np.argmax(final_probs))
-        label = LABEL_NAMES[result_idx]
+        raw_label = LABEL_NAMES[result_idx]
         confidence = float(final_probs[result_idx])
+
+        # Load thresholds from config
+        from src.utils.config import get_config
+        config = get_config()
+        high_thresh = config.get("prediction.confidence.high_threshold", 0.75)
+        med_thresh = config.get("prediction.confidence.medium_threshold", 0.50)
+        reject_thresh = config.get("prediction.confidence.reject_threshold", 0.40)
+
+        # Categorize confidence level
+        if confidence >= high_thresh:
+            confidence_level = "High"
+        elif confidence >= med_thresh:
+            confidence_level = "Medium"
+        else:
+            confidence_level = "Low"
+
+        # Apply prediction rejection if confidence is below reject threshold
+        is_rejected = confidence < reject_thresh
+        label = "Ambiguous" if is_rejected else raw_label
 
         # Build result dict
         result = {
             "sentiment": label,
+            "raw_sentiment": raw_label,
             "score": confidence,
+            "confidence_level": confidence_level,
+            "rejected": is_rejected,
             "probabilities": {
                 "Negative": round(float(final_probs[0]), 4),
                 "Neutral":  round(float(final_probs[1]), 4),
@@ -700,6 +722,7 @@ class SentimentModule:
             "emoji_tags": emoji_tags,
             "cleaned_text": cleaned,
         }
+
 
         # Print result
         safe_text = "".join(c if ord(c) < 128 else f"\\u{ord(c):04x}" for c in text)
