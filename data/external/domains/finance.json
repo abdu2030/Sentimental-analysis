@@ -1,0 +1,20 @@
+{
+  "emoji_overrides": {
+    "📈": 0.9,
+    "📉": -0.9,
+    "🚀": 0.8
+  },
+  "word_overrides": {
+    "bullish": 0.8,
+    "bearish": -0.8,
+    "profit": 0.6,
+    "loss": -0.6,
+    "growth": 0.5,
+    "dividend": 0.4,
+    "bankruptcy": -0.9,
+    "lawsuit": -0.7,
+    "upgrade": 0.6,
+    "downgrade": -0.6,
+    "revenue": 0.2
+  }
+}

@@ -104,6 +104,7 @@ class SentimentModule:
         self.slang_normalization = config.get("preprocessing.slang_normalization", False)
         self.slang_map_path      = config.get("paths.slang_map_path")
         self.parse_hashtags      = config.get("preprocessing.parse_hashtags", False)
+        self.domain_name         = config.get("preprocessing.domain", "default")
 
         self.logger = get_logger("SentimentModule")
 
@@ -151,6 +152,12 @@ class SentimentModule:
             from src.feature_engineering.hashtag import HashtagParser
             self.hashtag_parser = HashtagParser()
 
+        # Initialize Domain Adapter
+        from src.feature_engineering.domain_adaptation import DomainAdapter
+        self.domain_adapter = DomainAdapter(domain_name=self.domain_name)
+        # Apply domain-specific emoji score overrides
+        self.domain_adapter.apply_emoji_overrides(self.emoji_sentiment_map)
+
         self.logger.info("SentimentModule v2.0 ready (3-class: Positive / Neutral / Negative).")
         self.logger.info(f"Sentiment140 path : {self.sentiment140_path}")
         self.logger.info(f"Emoji map loaded  : {len(self.emoji_sentiment_map)} emojis scored")
@@ -160,6 +167,7 @@ class SentimentModule:
         self.logger.info(f"Emoji Embeddings  : {self.use_emoji_embeddings}")
         self.logger.info(f"Slang Normalization: {self.slang_normalization}")
         self.logger.info(f"Parse Hashtags    : {self.parse_hashtags}")
+        self.logger.info(f"Domain Adaptation : {self.domain_name}")
 
     # == EMOJI SENTIMENT MAP ==================================================─
 
@@ -502,6 +510,24 @@ class SentimentModule:
             print(f"Combined (with emoji) train: {self.X_train_tfidf.shape}")
             print(f"Combined (with emoji) test : {self.X_test_tfidf.shape}")
 
+        # Optional: concatenate domain lexicon features (2 dims: pos_sum, neg_sum)
+        if self.domain_name and self.domain_name != "default" and self.domain_adapter.word_overrides:
+            print(f"\nGenerating domain lexicon features (domain={self.domain_name})...")
+            import scipy.sparse as sp
+            train_raw_texts = self.df.loc[self.X_train.index, "text"].tolist()
+            test_raw_texts  = self.df.loc[self.X_test.index, "text"].tolist()
+
+            train_domain_emb = self.domain_adapter.transform_batch(train_raw_texts)
+            test_domain_emb  = self.domain_adapter.transform_batch(test_raw_texts)
+
+            train_domain_sparse = sp.csr_matrix(train_domain_emb)
+            test_domain_sparse  = sp.csr_matrix(test_domain_emb)
+
+            self.X_train_tfidf = sp.hstack([self.X_train_tfidf, train_domain_sparse])
+            self.X_test_tfidf  = sp.hstack([self.X_test_tfidf, test_domain_sparse])
+            print(f"Combined (with domain) train: {self.X_train_tfidf.shape}")
+            print(f"Combined (with domain) test : {self.X_test_tfidf.shape}")
+
         # Optional: SMOTE oversampling
         if self.use_smote:
             self._apply_smote()
@@ -734,6 +760,13 @@ class SentimentModule:
             emoji_sparse = sp.csr_matrix(emoji_emb)
             vectorized = sp.hstack([vectorized, emoji_sparse])
 
+        # Add domain lexicon features if enabled
+        if self.domain_name and self.domain_name != "default" and self.domain_adapter.word_overrides:
+            import scipy.sparse as sp
+            domain_emb = self.domain_adapter.transform_batch([text])
+            domain_sparse = sp.csr_matrix(domain_emb)
+            vectorized = sp.hstack([vectorized, domain_sparse])
+
         # Get class probabilities from calibrated model
         ml_probs = self.model.predict_proba(vectorized)[0]  # [neg, neutral, pos]
 
@@ -954,6 +987,8 @@ class SentimentModule:
             "stop_words": self.stop_words,
             "emoji_embedder": self.emoji_embedder,
             "use_emoji_embeddings": self.use_emoji_embeddings,
+            "domain_adapter": self.domain_adapter,
+            "domain_name": self.domain_name,
         }
         joblib.dump(bundle, path)
         print(f"  Saved: {path}")

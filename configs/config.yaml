@@ -33,6 +33,7 @@ preprocessing:
   lemmatize: true
   negation_handling: true  # Enabled in Phase 3
   slang_normalization: true  # Enabled in Phase 3
+  domain: "finance"  # Enabled in Phase 3
 
 model:
   calibration:
