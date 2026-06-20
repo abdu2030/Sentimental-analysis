@@ -14,7 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from src.api.schemas import (
     PredictRequest, PredictResponse,
     BatchPredictRequest, BatchPredictResponse,
-    HealthResponse, ExplainRequest, ExplainResponse, Attribution
+    HealthResponse, ExplainRequest, ExplainResponse, Attribution,
+    AsyncBatchSubmitRequest, AsyncBatchSubmitResponse, AsyncBatchJobResponse,
 )
 from src.utils.logger import get_logger
 
@@ -162,4 +163,58 @@ def explain(request: ExplainRequest):
         predicted_sentiment=raw["predicted_sentiment"],
         confidence=float(raw["confidence"]),
         attributions=[Attribution(word=w, score=s) for w, s in raw["attributions"]],
+    )
+
+
+@app.post("/predict/batch/async", response_model=AsyncBatchSubmitResponse, tags=["Async Inference"],
+          status_code=202)
+def submit_async_batch(request: AsyncBatchSubmitRequest):
+    """
+    Submit a large batch of texts for asynchronous background processing.
+
+    Returns immediately with a ``job_id``. Poll ``GET /predict/batch/jobs/{job_id}``
+    to retrieve results when the job is complete. Supports up to 10,000 texts per job.
+    """
+    from src.api.batch_queue import get_batch_queue
+    queue = get_batch_queue()
+    job_id = queue.submit(request.texts)
+    return AsyncBatchSubmitResponse(
+        job_id=job_id,
+        status="queued",
+        text_count=len(request.texts),
+        message=f"Job queued. Poll GET /predict/batch/jobs/{job_id} for results.",
+    )
+
+
+@app.get("/predict/batch/jobs/{job_id}", response_model=AsyncBatchJobResponse, tags=["Async Inference"])
+def get_async_batch_job(job_id: str):
+    """
+    Poll the status and results of an async batch job.
+
+    Returns status (``queued`` / ``running`` / ``done`` / ``failed``) and,
+    once complete, the full prediction results for every submitted text.
+    """
+    from src.api.batch_queue import get_batch_queue
+    queue = get_batch_queue()
+    job = queue.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
+
+    results = None
+    done_count = None
+    if job.status.value == "done" and job.results:
+        results = [_prediction_to_response(r) for r in job.results]
+        done_count = len(results)
+
+    return AsyncBatchJobResponse(
+        job_id=job.job_id,
+        status=job.status.value,
+        text_count=len(job.texts),
+        done_count=done_count,
+        results=results,
+        error=job.error,
+        latency_ms=job.duration_ms(),
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
     )

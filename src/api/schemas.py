@@ -4,6 +4,7 @@ Pydantic schemas for the sentiment analysis REST API.
 from pydantic import BaseModel, Field
 from typing import Dict, List, Optional
 
+
 class PredictRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=5000, description="Text to classify")
 
@@ -60,3 +61,30 @@ class ExplainResponse(BaseModel):
     predicted_sentiment: str
     confidence: float
     attributions: List[Attribution]
+
+class AsyncBatchSubmitRequest(BaseModel):
+    texts: List[str] = Field(..., min_items=1, max_items=10_000,
+                             description="List of texts to classify asynchronously")
+
+    class Config:
+        json_schema_extra = {
+            "example": {"texts": ["I love this!", "Terrible!", "Just okay."]}
+        }
+
+class AsyncBatchSubmitResponse(BaseModel):
+    job_id: str
+    status: str
+    text_count: int
+    message: str
+
+class AsyncBatchJobResponse(BaseModel):
+    job_id: str
+    status: str
+    text_count: int
+    done_count: Optional[int] = None
+    results: Optional[List[PredictResponse]] = None
+    error: Optional[str] = None
+    latency_ms: Optional[float] = None
+    created_at: Optional[float] = None
+    started_at: Optional[float] = None
+    finished_at: Optional[float] = None
