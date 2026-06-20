@@ -433,30 +433,54 @@ class SentimentModule:
             self._apply_smote()
 
     def _apply_smote(self):
-        """Apply SMOTE to balance classes on the training TF-IDF matrix."""
-        print("\nApplying SMOTE oversampling...")
+        """Apply SMOTE to balance classes on the training TF-IDF matrix with config parameters."""
+        self.logger.info("Applying class balancing oversampling...")
+        from src.utils.config import get_config
+        config = get_config()
+        sampling_strategy = config.get("data.smote.sampling_strategy", "auto")
+        k_neighbors = config.get("data.smote.k_neighbors", 5)
+
+        # Check class counts to ensure we have enough samples for k_neighbors
+        class_counts = pd.Series(self.y_train).value_counts()
+        min_class_count = class_counts.min()
+        
+        if min_class_count <= k_neighbors:
+            new_k = max(1, min_class_count - 1)
+            self.logger.warning(
+                f"Minimum class count ({min_class_count}) is less than or equal to k_neighbors ({k_neighbors}). "
+                f"Reducing k_neighbors to {new_k}."
+            )
+            k_neighbors = new_k
+
         try:
             from imblearn.over_sampling import SMOTE
-            smote = SMOTE(random_state=42)
+            # If min_class_count is 1, SMOTE cannot be run since k_neighbors must be >= 1. Fall back to RandomOverSampler.
+            if min_class_count <= 1:
+                self.logger.warning("Class count too small for SMOTE. Falling back to RandomOverSampler.")
+                from imblearn.over_sampling import RandomOverSampler
+                sampler = RandomOverSampler(random_state=42)
+            else:
+                sampler = SMOTE(sampling_strategy=sampling_strategy, k_neighbors=k_neighbors, random_state=42)
+                
             before_shape = self.X_train_tfidf.shape
-            before_dist = pd.Series(self.y_train).value_counts().to_dict()
+            before_dist = class_counts.to_dict()
 
-            self.X_train_tfidf, self.y_train = smote.fit_resample(
+            self.X_train_tfidf, self.y_train = sampler.fit_resample(
                 self.X_train_tfidf, self.y_train
             )
-            # Clip negative values (SMOTE can produce them from sparse TF-IDF)
-            # This is necessary for MultinomialNB which requires non-negative input
-            if hasattr(self.X_train_tfidf, 'toarray'):
-                # Still sparse after SMOTE? Convert to check
-                pass
-            self.X_train_tfidf[self.X_train_tfidf < 0] = 0
+            
+            # Clip negative values if any (efficiently for sparse matrix)
+            if hasattr(self.X_train_tfidf, 'data'):
+                self.X_train_tfidf.data = np.clip(self.X_train_tfidf.data, 0, None)
+            else:
+                self.X_train_tfidf[self.X_train_tfidf < 0] = 0
 
             after_dist = pd.Series(self.y_train).value_counts().to_dict()
-            print(f"  Before SMOTE : {before_shape[0]} samples - {before_dist}")
-            print(f"  After SMOTE  : {self.X_train_tfidf.shape[0]} samples - {after_dist}")
+            self.logger.info(f"Class balancing complete: {before_shape[0]} samples -> {self.X_train_tfidf.shape[0]} samples.")
+            self.logger.info(f"Distribution before: {before_dist} -> after: {after_dist}")
         except ImportError:
-            print("  Warning: imbalanced-learn not installed. Skipping SMOTE.")
-            print("  Run: pip install imbalanced-learn")
+            self.logger.warning("imbalanced-learn not installed. Skipping SMOTE.")
+
 
     # == MODEL ================================================================─
 
