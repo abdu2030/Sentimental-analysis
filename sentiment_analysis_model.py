@@ -101,6 +101,8 @@ class SentimentModule:
         self.use_transformer   = use_transformer if use_transformer is not None else config.get("data.use_transformer", False)
         self.negation_handling = config.get("preprocessing.negation_handling", False)
         self.use_emoji_embeddings = config.get("data.use_emoji_embeddings", True)
+        self.slang_normalization = config.get("preprocessing.slang_normalization", False)
+        self.slang_map_path      = config.get("paths.slang_map_path")
 
         self.logger = get_logger("SentimentModule")
 
@@ -138,6 +140,11 @@ class SentimentModule:
             from src.preprocessing.negation import NegationHandler
             self.negation_handler = NegationHandler(prefix="not_")
 
+        # Initialize Slang Normalizer if enabled
+        if self.slang_normalization:
+            from src.preprocessing.slang import SlangNormalizer
+            self.slang_normalizer = SlangNormalizer(slang_map_path=self.slang_map_path)
+
         self.logger.info("SentimentModule v2.0 ready (3-class: Positive / Neutral / Negative).")
         self.logger.info(f"Sentiment140 path : {self.sentiment140_path}")
         self.logger.info(f"Emoji map loaded  : {len(self.emoji_sentiment_map)} emojis scored")
@@ -145,6 +152,7 @@ class SentimentModule:
         self.logger.info(f"Transformers      : {self.use_transformer}")
         self.logger.info(f"Negation Handling : {self.negation_handling}")
         self.logger.info(f"Emoji Embeddings  : {self.use_emoji_embeddings}")
+        self.logger.info(f"Slang Normalization: {self.slang_normalization}")
 
     # == EMOJI SENTIMENT MAP ==================================================─
 
@@ -385,6 +393,10 @@ class SentimentModule:
         # Steps 1-6: text transformations
         text = self._step_demojize(text)
         text = self._step_lowercase(text)
+        
+        # Optional Slang Normalization (runs before negation handling to expand acronyms first)
+        if hasattr(self, "slang_normalization") and self.slang_normalization:
+            text = self.slang_normalizer.normalize(text)
         
         # Optional Negation Handling (runs before punctuation removal to use clause boundaries)
         if hasattr(self, "negation_handling") and self.negation_handling:

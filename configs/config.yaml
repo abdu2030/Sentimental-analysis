@@ -12,6 +12,7 @@ paths:
   log_dir: "logs"
   experiments_dir: "experiments"
   metrics_db_path: "experiments/metrics.db"
+  slang_map_path: "data/external/slang_map.json"
 
 data:
   sentiment140_sample_size: 50000
@@ -30,7 +31,7 @@ preprocessing:
   remove_stopwords: true
   lemmatize: true
   negation_handling: true  # Enabled in Phase 3
-  slang_normalization: false  # Will be enabled in Phase 3
+  slang_normalization: true  # Enabled in Phase 3
 
 model:
   calibration:
