@@ -19,6 +19,7 @@ data:
   random_state: 42
   use_smote: true
   use_transformer: false
+  use_emoji_embeddings: true
 
 preprocessing:
   lowercase: true

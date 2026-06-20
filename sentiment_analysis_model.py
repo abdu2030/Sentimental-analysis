@@ -100,6 +100,7 @@ class SentimentModule:
         self.use_smote         = use_smote if use_smote is not None else config.get("data.use_smote", True)
         self.use_transformer   = use_transformer if use_transformer is not None else config.get("data.use_transformer", False)
         self.negation_handling = config.get("preprocessing.negation_handling", False)
+        self.use_emoji_embeddings = config.get("data.use_emoji_embeddings", True)
 
         self.logger = get_logger("SentimentModule")
 
@@ -129,6 +130,9 @@ class SentimentModule:
         # Transformer feature extractor (lazy init)
         self.transformer_extractor = None
 
+        # Emoji embedder (lazy init)
+        self.emoji_embedder = None
+
         # Initialize Negation Handler if enabled
         if self.negation_handling:
             from src.preprocessing.negation import NegationHandler
@@ -140,6 +144,7 @@ class SentimentModule:
         self.logger.info(f"SMOTE enabled     : {self.use_smote}")
         self.logger.info(f"Transformers      : {self.use_transformer}")
         self.logger.info(f"Negation Handling : {self.negation_handling}")
+        self.logger.info(f"Emoji Embeddings  : {self.use_emoji_embeddings}")
 
     # == EMOJI SENTIMENT MAP ==================================================─
 
@@ -195,6 +200,16 @@ class SentimentModule:
         except Exception as e:
             print(f"  Warning: Emoji fallback failed to initialize - {e}")
             self.emoji_fallback = None
+
+    def _init_emoji_embedder(self):
+        """Initialize the dense emoji sentiment embedder."""
+        if self.emoji_embedder is None:
+            self._init_emoji_fallback()
+            from src.feature_engineering.emoji_embeddings import EmojiEmbedder
+            self.emoji_embedder = EmojiEmbedder(
+                csv_path=self.emoji_csv_path,
+                emoji_fallback=self.emoji_fallback
+            )
 
     # == TRANSFORMER FEATURES ================================================─
 
@@ -396,8 +411,10 @@ class SentimentModule:
         for i in range(min(3, len(self.df))):
             before = self.df["text"].iloc[i]
             after  = self.clean_text(before)
-            print(f"  Before : {str(before)[:90]}")
-            print(f"  After  : {after[:90]}\n")
+            safe_before = str(before)[:90].encode('ascii', 'backslashreplace').decode('ascii')
+            safe_after  = str(after)[:90].encode('ascii', 'backslashreplace').decode('ascii')
+            print(f"  Before : {safe_before}")
+            print(f"  After  : {safe_after}\n")
 
         self.df["clean_text"] = self.df["text"].apply(self.clean_text)
         X = self.df["clean_text"]
@@ -440,6 +457,26 @@ class SentimentModule:
             self.X_test_tfidf  = sp.hstack([self.X_test_tfidf, test_emb_sparse])
             print(f"Combined train   : {self.X_train_tfidf.shape}")
             print(f"Combined test    : {self.X_test_tfidf.shape}")
+
+        # Optional: concatenate emoji embeddings
+        if self.use_emoji_embeddings:
+            print("\nGenerating emoji embeddings...")
+            import scipy.sparse as sp
+            self._init_emoji_embedder()
+            train_raw_texts = self.df.loc[self.X_train.index, "text"].tolist()
+            test_raw_texts  = self.df.loc[self.X_test.index, "text"].tolist()
+
+            train_emoji_emb = self.emoji_embedder.transform_batch(train_raw_texts)
+            test_emoji_emb  = self.emoji_embedder.transform_batch(test_raw_texts)
+
+            # Convert to sparse and concatenate
+            train_emoji_sparse = sp.csr_matrix(train_emoji_emb)
+            test_emoji_sparse  = sp.csr_matrix(test_emoji_emb)
+
+            self.X_train_tfidf = sp.hstack([self.X_train_tfidf, train_emoji_sparse])
+            self.X_test_tfidf  = sp.hstack([self.X_test_tfidf, test_emoji_sparse])
+            print(f"Combined (with emoji) train: {self.X_train_tfidf.shape}")
+            print(f"Combined (with emoji) test : {self.X_test_tfidf.shape}")
 
         # Optional: SMOTE oversampling
         if self.use_smote:
@@ -665,6 +702,14 @@ class SentimentModule:
             emb_sparse = sp.csr_matrix(emb)
             vectorized = sp.hstack([vectorized, emb_sparse])
 
+        # Add emoji embedding features if enabled
+        if self.use_emoji_embeddings:
+            import scipy.sparse as sp
+            self._init_emoji_embedder()
+            emoji_emb = self.emoji_embedder.transform_batch([text])
+            emoji_sparse = sp.csr_matrix(emoji_emb)
+            vectorized = sp.hstack([vectorized, emoji_sparse])
+
         # Get class probabilities from calibrated model
         ml_probs = self.model.predict_proba(vectorized)[0]  # [neg, neutral, pos]
 
@@ -883,6 +928,8 @@ class SentimentModule:
             "use_transformer": self.use_transformer,
             "label_names": LABEL_NAMES,
             "stop_words": self.stop_words,
+            "emoji_embedder": self.emoji_embedder,
+            "use_emoji_embeddings": self.use_emoji_embeddings,
         }
         joblib.dump(bundle, path)
         print(f"  Saved: {path}")
