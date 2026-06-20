@@ -106,6 +106,17 @@ def predict(request: PredictRequest):
     if raw is None:
         raise HTTPException(status_code=503, detail="Model not trained. Run the pipeline first.")
 
+    # Log to analytics store (non-blocking best-effort)
+    try:
+        t1 = time.perf_counter()
+        from src.monitoring.analytics import get_analytics_store
+        get_analytics_store().log(
+            raw,
+            domain=getattr(module, "domain_name", "default"),
+        )
+    except Exception:
+        pass
+
     return _prediction_to_response(raw)
 
 
@@ -125,9 +136,20 @@ def predict_batch(request: BatchPredictRequest):
     results = []
     for text in request.texts:
         try:
+            t_item = time.perf_counter()
             raw = module.predict(text)
+            item_latency_ms = (time.perf_counter() - t_item) * 1000
             if raw is not None:
                 results.append(_prediction_to_response(raw))
+                try:
+                    from src.monitoring.analytics import get_analytics_store
+                    get_analytics_store().log(
+                        raw,
+                        domain=getattr(module, "domain_name", "default"),
+                        latency_ms=round(item_latency_ms, 2),
+                    )
+                except Exception:
+                    pass
         except Exception as e:
             logger.warning(f"Skipping text due to error: {e}")
 
@@ -218,3 +240,38 @@ def get_async_batch_job(job_id: str):
         started_at=job.started_at,
         finished_at=job.finished_at,
     )
+
+
+@app.get("/analytics/summary", tags=["Monitoring"])
+def analytics_summary(
+    hours: float = 24.0,
+    domain: Optional[str] = None,
+):
+    """
+    Return live prediction analytics for the last N hours.
+
+    Query params:
+      - hours: Look-back window in hours (default 24). Use 0 for all time.
+      - domain: Filter by domain name (e.g. 'finance'). Omit for all domains.
+
+    Returns sentiment distribution, confidence breakdown, hourly volume,
+    latency percentiles, total count, and sarcasm rate.
+    """
+    import time as _time
+    from src.monitoring.analytics import get_analytics_store
+
+    since_epoch = (_time.time() - hours * 3600) if hours > 0 else None
+    store = get_analytics_store()
+
+    return {
+        "window_hours": hours,
+        "domain_filter": domain,
+        "total_predictions": store.total_predictions(since_epoch),
+        "sentiment_distribution": store.sentiment_distribution(since_epoch, domain),
+        "confidence_distribution": store.confidence_distribution(since_epoch, domain),
+        "volume_over_time": store.volume_over_time(
+            bucket_seconds=3600, since_epoch=since_epoch, domain=domain
+        ),
+        "latency_percentiles_ms": store.latency_percentiles(since_epoch, domain),
+        "sarcasm_rate": store.sarcasm_rate(since_epoch),
+    }
