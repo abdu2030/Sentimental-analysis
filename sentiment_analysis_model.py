@@ -85,17 +85,19 @@ class SentimentModule:
     """
 
     def __init__(self,
-                 sentiment140_path="dataSet/training.1600000.processed.noemoticon.csv",
-                 emoji_csv_path="dataSet/Emoji_Sentiment_Data_v1.0 (1).csv",
-                 emoji_tweets_path="dataSet/1k_data_emoji_tweets_senti_posneg.csv",
-                 use_smote=True,
-                 use_transformer=False):
+                 sentiment140_path=None,
+                 emoji_csv_path=None,
+                 emoji_tweets_path=None,
+                 use_smote=None,
+                 use_transformer=None):
+        from src.utils.config import get_config
+        config = get_config()
+        self.sentiment140_path = sentiment140_path or config.get("paths.sentiment140_path")
+        self.emoji_csv_path    = emoji_csv_path or config.get("paths.emoji_lexicon_path")
+        self.emoji_tweets_path = emoji_tweets_path or config.get("paths.emoji_tweets_path")
+        self.use_smote         = use_smote if use_smote is not None else config.get("data.use_smote", True)
+        self.use_transformer   = use_transformer if use_transformer is not None else config.get("data.use_transformer", False)
 
-        self.sentiment140_path = sentiment140_path
-        self.emoji_csv_path    = emoji_csv_path
-        self.emoji_tweets_path = emoji_tweets_path
-        self.use_smote         = use_smote
-        self.use_transformer   = use_transformer
 
         self.df                = None
         self.X_train           = None
@@ -457,23 +459,40 @@ class SentimentModule:
     def build_model(self):
         """Build Stacking Classifier with class_weight='balanced' and CalibratedSVM."""
         print("\nBuilding Stacking Classifier (3-class, balanced)...")
+        from src.utils.config import get_config
+        config = get_config()
+
+        lr_c = config.get("model.logistic_regression.C", 1.0)
+        lr_max_iter = config.get("model.logistic_regression.max_iter", 1000)
+        lr_class_weight = config.get("model.logistic_regression.class_weight", "balanced")
+
+        nb_alpha = config.get("model.multinomial_nb.alpha", 0.1)
+
+        svc_c = config.get("model.linear_svc.C", 1.0)
+        svc_max_iter = config.get("model.linear_svc.max_iter", 2000)
+        svc_class_weight = config.get("model.linear_svc.class_weight", "balanced")
+
+        stack_cv = config.get("model.stacking.cv", 5)
+        stack_n_jobs = config.get("model.stacking.n_jobs", -1)
+        stack_passthrough = config.get("model.stacking.passthrough", True)
+
         base_models = [
             ("logistic", LogisticRegression(
-                max_iter=1000, C=1.0, class_weight='balanced'
+                max_iter=lr_max_iter, C=lr_c, class_weight=lr_class_weight
             )),
-            ("naive_bayes", MultinomialNB(alpha=0.1))
-            # NB doesn't support class_weight — handled via sample_weight in train()
+            ("naive_bayes", MultinomialNB(alpha=nb_alpha))
         ]
 
         # Wrap LinearSVC in CalibratedClassifierCV for predict_proba support
-        base_svm = LinearSVC(C=1.0, max_iter=2000, class_weight='balanced')
+        base_svm = LinearSVC(C=svc_c, max_iter=svc_max_iter, class_weight=svc_class_weight)
         calibrated_svm = CalibratedClassifierCV(base_svm, cv=3)
 
         self.model = StackingClassifier(
             estimators=base_models,
             final_estimator=calibrated_svm,
-            passthrough=True, cv=5, n_jobs=-1
+            passthrough=stack_passthrough, cv=stack_cv, n_jobs=stack_n_jobs
         )
+
         print("    Base models  : Logistic Regression (balanced) + Naive Bayes")
         print("    Meta-learner : CalibratedSVM (LinearSVC + CalibratedClassifierCV)")
         print("    Passthrough  : True  |  CV folds: 5")

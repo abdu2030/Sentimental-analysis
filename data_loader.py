@@ -87,15 +87,18 @@ class DataLoader:
 
     def __init__(
         self,
-        sentiment140_path: str,
-        emoji_csv_path: str,
-        emoji_tweets_path: str,
-        emoji_sentiment_map: Dict[str, float],
+        sentiment140_path: Optional[str] = None,
+        emoji_csv_path: Optional[str] = None,
+        emoji_tweets_path: Optional[str] = None,
+        emoji_sentiment_map: Optional[Dict[str, float]] = None,
     ) -> None:
-        self.sentiment140_path = sentiment140_path
-        self.emoji_csv_path = emoji_csv_path
-        self.emoji_tweets_path = emoji_tweets_path
-        self.emoji_sentiment_map = emoji_sentiment_map
+        from src.utils.config import get_config
+        config = get_config()
+        self.sentiment140_path = sentiment140_path or config.get("paths.sentiment140_path")
+        self.emoji_csv_path = emoji_csv_path or config.get("paths.emoji_lexicon_path")
+        self.emoji_tweets_path = emoji_tweets_path or config.get("paths.emoji_tweets_path")
+        self.emoji_sentiment_map = emoji_sentiment_map if emoji_sentiment_map is not None else {}
+
 
     # ==================================================================
     # 1. Sentiment140 (local CSV)

@@ -1,0 +1,58 @@
+# Production Sentiment Analysis System Configuration
+
+paths:
+  raw_data_dir: "data/raw"
+  processed_data_dir: "data/processed"
+  external_data_dir: "data/external"
+  emoji_lexicon_path: "data/raw/Emoji_Sentiment_Data_v1.0.csv"
+  sentiment140_path: "data/raw/training.1600000.processed.noemoticon.csv"
+  emoji_tweets_path: "data/raw/1k_data_emoji_tweets_senti_posneg.csv"
+  model_dir: "models/trained"
+  checkpoint_dir: "models/checkpoints"
+  log_dir: "logs"
+  experiments_dir: "experiments"
+  metrics_db_path: "experiments/metrics.db"
+
+data:
+  sentiment140_sample_size: 50000
+  test_size: 0.2
+  random_state: 42
+  use_smote: true
+  use_transformer: false
+
+preprocessing:
+  lowercase: true
+  remove_urls: true
+  remove_mentions: true
+  remove_hashtags: true
+  remove_punctuation: true
+  remove_stopwords: true
+  lemmatize: true
+  negation_handling: false  # Will be enabled in Phase 3
+  slang_normalization: false  # Will be enabled in Phase 3
+
+model:
+  logistic_regression:
+    max_iter: 1000
+    C: 1.0
+    class_weight: "balanced"
+  multinomial_nb:
+    alpha: 0.1
+  linear_svc:
+    C: 1.0
+    max_iter: 2000
+    class_weight: "balanced"
+  stacking:
+    cv: 5
+    n_jobs: -1
+    passthrough: true
+
+prediction:
+  sarcasm_threshold: 0.5
+  hybrid_blend:
+    enabled: true
+    ml_weight: 0.65
+    emoji_weight: 0.35
+  confidence:
+    high_threshold: 0.75
+    medium_threshold: 0.50
