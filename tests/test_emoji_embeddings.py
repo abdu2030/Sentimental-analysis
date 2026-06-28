@@ -82,9 +82,13 @@ class TestEmojiEmbeddings(unittest.TestCase):
         module.preprocess()
         module.vectorize()
         
-        # Verify that training matrices have the extra 3 dimensions for emoji embeddings
-        self.assertEqual(module.X_train_tfidf.shape[1], len(module.vectorizer.vocabulary_) + 3)
-        self.assertEqual(module.X_test_tfidf.shape[1], len(module.vectorizer.vocabulary_) + 3)
+        # Verify that training matrices have AT LEAST the extra 3 emoji embedding dimensions.
+        # Domain adaptation may append additional lexicon feature columns, so we use >=.
+        vocab_size = len(module.vectorizer.vocabulary_)
+        self.assertGreaterEqual(module.X_train_tfidf.shape[1], vocab_size + 3)
+        self.assertGreaterEqual(module.X_test_tfidf.shape[1], vocab_size + 3)
+        # Both train and test must have the same number of columns
+        self.assertEqual(module.X_train_tfidf.shape[1], module.X_test_tfidf.shape[1])
         
         # Verify predict works with emoji embeddings enabled
         module.build_model()
